@@ -1,0 +1,102 @@
+\pagestyle{plain}
+\chapter{Introduction}
+\label{chap:intro}
+
+\section{Goal of the project}
+
+The long-term goal of this project is a robotic arm that can \emph{see} an
+object with a camera and \emph{pick it up} on its own, and later understand
+simple commands. It is a personal project that I started to learn robotics by
+building. The idea was not to study electronics first, but to build the robot
+as quickly as possible and learn each concept only when the robot needs it:
+\begin{center}
+robot goal $\rightarrow$ learn the skill it needs $\rightarrow$ use it right away $\rightarrow$ keep building.
+\end{center}
+
+\section{The seven-stage roadmap}
+
+I planned the work in seven stages (Table~\ref{tab:roadmap}). This report
+covers Stages~1 to 4, the ones done so far. It is based on my project notes:
+the roadmap written in June 2026, the log of Session~4 (26~June~2026), when the
+arm was built, and a final check in Session~5.
+
+\begin{table}[htbp]
+\centering
+\caption{Project roadmap and status.}
+\label{tab:roadmap}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{4.4cm}X@{}}
+\toprule
+Stage & Goal & Status \\
+\midrule
+1. Make things move & laptop $\rightarrow$ Arduino $\rightarrow$ servo & done \\
+2. Give the robot eyes & camera $\rightarrow$ OpenCV $\rightarrow$ object position & done \\
+3. Connect vision to motion & servo follows the object & software done; real tracking not shown yet (Chapter~\ref{chap:vision}) \\
+4. Build the robotic arm & assemble and control all joints & done by manual commands; arm sometimes glitches \\
+5. Teach the arm to reach & forward / inverse kinematics & not started \\
+6. Vision-guided pick and place & camera sees, arm picks & not started \\
+7. AI layer & YOLO, voice, task planning & future work \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Overview of the system}
+
+So far the project has \textbf{two separate control paths}, shown in
+Figure~\ref{fig:system}. They use different boards, different programs and
+different command formats, and they are not connected to each other yet:
+\begin{itemize}[noitemsep]
+  \item \textbf{Path A (Stages 1--3):} a Python program on the laptop sends an
+        angle such as \code{120} to an Arduino Uno, which moves \emph{one} SG90 servo.
+        The angle comes either from the keyboard (\code{ServoControl.py}) or from the
+        webcam image (\code{CameraTest.py}).
+  \item \textbf{Path B (Stage 4):} commands such as \code{S 95} are typed in the
+        Arduino Serial Monitor and sent to the ESP32 board of the arm, which
+        moves one of the \emph{four} joints.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.55cm,
+  box/.style={draw, rounded corners=2pt, fill=gray!8, align=center, font=\scriptsize, minimum height=1.0cm, text width=2.6cm},
+  hw/.style={draw, fill=white, align=center, font=\scriptsize, minimum height=1.0cm, text width=2.3cm},
+  arr/.style={-{Stealth[length=2mm]}, thick, gray!70!black},
+  lab/.style={font=\scriptsize\itshape, text=gray!70!black, midway, above}]
+% Path A
+\node[hw] (cam) {USB webcam\\(camera index 1)};
+\node[box, right=of cam] (cv) {\code{CameraTest.py}\\OpenCV: find green,\\error $\rightarrow$ $\pm$1$^\circ$ step};
+\node[box, below=0.35cm of cv] (kb) {\code{ServoControl.py}\\angle typed on keyboard};
+\node[box, right=1.5cm of cv] (uno) {Arduino Uno\\\code{ServoControl.ino}};
+\node[hw, right=1.2cm of uno] (sg) {SG90 servo\\(pin 9)};
+\draw[arr] (cam) -- (cv);
+\draw[arr] (cv) -- node[lab]{\code{"89\textbackslash n"}} (uno);
+\draw[arr] (kb.east) -| ([xshift=-4mm]uno.south) node[pos=0.25, below, font=\scriptsize\itshape, text=gray!70!black]{9600 baud};
+\draw[arr] (uno) -- node[lab]{PWM} (sg);
+\node[font=\footnotesize\bfseries, anchor=west] at ([yshift=6mm]cam.north west) {Path A: Stages 1--3 (one servo)};
+% Path B
+\node[box, below=1.9cm of kb, xshift=0cm] (mon) {Arduino IDE\\Serial Monitor\\typed \code{B/S/E/G angle}};
+\node[box, right=1.5cm of mon] (esp) {ESP32 arm board\\\code{ArmControl.ino}};
+\node[hw, right=1.2cm of esp, text width=2.5cm] (arm) {4 servos: base (5),\\shoulder (16), elbow (17),\\claw (18)};
+\draw[arr] (mon) -- node[lab]{\code{"S 95\textbackslash n"}} (esp);
+\draw[arr] (esp) -- node[lab]{PWM} (arm);
+\node[font=\footnotesize\bfseries, anchor=west] at ([yshift=6mm]mon.north west) {Path B: Stage 4 (four-joint arm)};
+\node[font=\scriptsize\itshape, text=gray!70!black, below=1mm of esp] {115200 baud};
+\end{tikzpicture}
+\caption{The two control paths built so far. Grey boxes are programs; white boxes are hardware. The numbers in brackets are pin numbers.}
+\label{fig:system}
+\end{figure}
+
+\section{Summary of the results}
+
+\begin{itemize}[noitemsep]
+  \item One servo can be moved reliably to angles typed on the laptop (Stage~1).
+  \item The vision program finds a green object, its centre and its horizontal
+        pixel error, and decides LEFT, RIGHT or CENTERED (Stage~2).
+  \item The vision program changes the servo angle in 1$^\circ$ steps toward the
+        object. On the real set-up the printed angle stepped as expected and
+        stopped at 0$^\circ$, but the camera did not turn with the servo, so real
+        tracking was not shown (Stage~3).
+  \item The four-joint arm was assembled, every joint was tested, and the
+        manual controller could move the arm to grab an object (Stage~4).
+\end{itemize}

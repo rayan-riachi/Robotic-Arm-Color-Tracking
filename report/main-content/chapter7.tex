@@ -1,0 +1,58 @@
+\pagestyle{plain}
+\chapter{Limitations and Next Steps}
+\label{chap:next}
+
+\section{Current limitations}
+
+\begin{itemize}
+  \item Tracking was not shown on the real hardware. The vision program works as
+        designed in software, but the camera was not on the servo, so there was no
+        real loop, and I never measured the shaft angle.
+  \item The vision program and the arm are two separate systems. The vision
+        program talks to the Uno (\code{"89\textbackslash n"}, 9600 baud) and the
+        arm uses the ESP32 (\code{"B 89\textbackslash n"}, 115200 baud), so
+        \code{CameraTest.py} cannot drive the arm as it is.
+  \item There are no safe limits for each joint. Any angle from 0 to 180 is
+        accepted, even where the arm hits the table or its own frame. I have not
+        measured the safe ranges yet.
+  \item The program does not know the real position of the joints. Hobby servos
+        cannot report their angle, so the program does not know the start pose or
+        whether a joint is blocked.
+  \item The vision is very simple. It uses one colour with fixed thresholds and
+        the centre of \emph{all} green pixels, so any other green thing in view
+        moves the target.
+  \item The servo always moves 1$^\circ$ per update, so a large error is corrected
+        slowly, and the speed depends on the camera's frame rate.
+  \item The boards do not check their input well. \code{toInt()} turns bad text
+        into 0, which is a valid angle.
+\end{itemize}
+
+\section{Next steps}
+
+The order below follows the rule of the roadmap: make each piece reliable
+before building on it.
+
+\begin{enumerate}
+  \item \textbf{Measure safe ranges.} For each joint, move in small steps with
+        \code{ArmControl} and write down the smallest and largest angle that do not
+        hit anything or make the servo buzz. Put them in the code as
+        \code{BASE\_MIN}, \code{BASE\_MAX}, and so on, and use them in place of
+        \code{constrain(\dots, 0, 180)}.
+  \item \textbf{Named poses.} Store tested poses such as HOME, PICK\_READY, GRAB,
+        LIFT, DROP and RELEASE, each as four angles, and move between them.
+  \item \textbf{Manual pick and place.} Chain the poses into a fixed sequence and
+        repeat it until it works every time.
+  \item \textbf{Close the vision loop on one axis.} Mount the webcam on the base
+        (or on the single servo), check \code{SERVO\_DIRECTION} once, and record the
+        real angle, for example with a protractor or a second camera.
+  \item \textbf{Better vision and control.} Keep only the largest green blob
+        (with \code{cv2.findContours}), and make the step size grow with the error
+        (proportional control, with a maximum step).
+  \item \textbf{One protocol.} Let the vision program send \code{B angle} at
+        115200 baud so that it can drive the arm's base directly.
+  \item \textbf{Kinematics (Stage 5).} Measure the link lengths and write the
+        forward kinematics, then the inverse kinematics, so the arm can be told a
+        position instead of four angles~\cite{craig2005}.
+  \item \textbf{Power.} Check the current needed by the four servos and the rating
+        of the battery and the board's regulator before heavier tasks.
+\end{enumerate}

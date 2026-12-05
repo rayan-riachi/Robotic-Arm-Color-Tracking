@@ -1,0 +1,22 @@
+# Python virtual environment and cache
+.venv/
+venv*/
+__pycache__/
+*.pyc
+
+# PyCharm settings
+.idea/
+
+# Arduino build output
+build/
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.synctex.gz

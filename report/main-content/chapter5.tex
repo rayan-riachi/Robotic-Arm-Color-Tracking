@@ -1,0 +1,156 @@
+\pagestyle{plain}
+\chapter{Stages 2 and 3: Vision and Vision-to-Motion}
+\label{chap:vision}
+
+Both stages live in one Python program, \code{CameraTest.py}. Stage~2 is the
+part that finds the object; Stage~3 is the part that turns the servo.
+
+\section{Finding the green object (Stage 2)}
+
+For every camera frame the program does the steps shown in
+Figure~\ref{fig:pipeline}. To see what each step really does, I ran the same
+steps, with the same values, on a made-up test image: a green ball of radius
+45~px, 150 single green pixels of noise, and two small green patches. The
+script is \code{report/analysis/make\_figures.py}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/vision_pipeline.png}
+\caption{The vision steps of \code{CameraTest.py} on a test image. Panels 3 and 4 correspond to the two windows the program shows.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Read a frame:} \code{cap.read()} returns an array of shape
+        $480 \times 640 \times 3$ (for a 640~$\times$~480 webcam). Camera index~1
+        is used because index~0 is normally the laptop's built-in camera.
+  \item \textbf{Convert to HSV} \emph{before} drawing anything, so that the
+        program's own green markers are never detected as the object.
+  \item \textbf{Threshold:} \code{cv2.inRange(hsv, (40,80,80), (80,255,255))}
+        keeps hues 40--80 (green) with saturation and value of at least 80, which
+        rejects grey, white and very dark pixels.
+  \item \textbf{Clean the mask:} one erosion, then two dilations, with the
+        default $3 \times 3$ square. In Figure~\ref{fig:pipeline} the 150 single
+        noise pixels are gone after this step.
+  \item \textbf{Area and centroid} from the image moments (Chapter~\ref{chap:background}).
+        If the area is not more than \code{MIN\_AREA} = 500 pixels, the frame is
+        treated as ``no object''. This also avoids dividing by $m_{00} = 0$.
+  \item \textbf{Error and direction:} $e_x = \bar x - 320$. With the dead zone of
+        30~px: $e_x > 30$ is RIGHT, $e_x < -30$ is LEFT, otherwise CENTERED.
+  \item \textbf{Draw and show:} the centre crosshair, the two dead-zone lines,
+        the object centre, the error line and the text, in two windows
+        (``Mask'' and ``Webcam Test''). Pressing \code{q} stops the program.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{Tuning values in \code{CameraTest.py}.}
+\label{tab:params}
+\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Name & Value & Why \\
+\midrule
+HSV lower / upper & (40,80,80) / (80,255,255) & green hues; enough colour and brightness to ignore grey and shadows \\
+\code{MIN\_AREA} & 500 px & ignore small green areas; for comparison the Session~5 object covered about 5,300~px \\
+\code{DEAD\_ZONE} & 30 px & about 5\,\% of the image width; stops twitching around the centre \\
+\code{STEP} & 1$^\circ$ & small, smooth steps \\
+\code{UPDATE\_INTERVAL} & 0.05 s & at most 20 steps per second, whatever the camera frame rate \\
+\code{SERVO\_DIRECTION} & $+1$ & set to $-1$ if the motor turns the wrong way for how it is mounted \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Two things the test image shows.}
+\begin{itemize}[noitemsep]
+  \item The clean-up only removes \emph{very} small noise. The two green patches
+        (radius 6~px) survive and even grow. Because the centroid is computed over
+        \emph{all} white pixels, they pull the computed centre to $\bar x = 223$,
+        while the ball's real centre is at $x = 210$: an error of 13~px. In a real
+        room, any other green object in view (a plant, a book cover) would shift
+        the target the same way. Keeping only the largest blob
+        (\code{cv2.findContours}) would fix this.
+  \item Two dilations after one erosion make the object \emph{bigger} than it
+        is: the ball alone covers 6,361 pixels in the raw mask but 6,717 after
+        cleaning (about 6\,\% more). The printed \code{green\_area} of 7,031 also
+        includes the two patches. So \code{green\_area} is a slightly high estimate
+        of the real area.
+\end{itemize}
+
+\section{Turning the servo (Stage 3)}
+
+\subsection{The control rule}
+
+Every frame in which an object is found, the program checks whether at least
+0.05~s have passed since the last update. If so:
+\[
+  \theta \leftarrow \begin{cases}
+     \theta - 1^\circ & \text{if } e_x < -30 \ \text{(LEFT)}\\
+     \theta + 1^\circ & \text{if } e_x > +30 \ \text{(RIGHT)}\\
+     \theta & \text{otherwise (CENTERED)}
+  \end{cases}
+  \qquad \theta \leftarrow \min(180^\circ, \max(0^\circ, \theta)),
+\]
+and the new angle is sent only if it changed. When the program ends (\code{q},
+an error or Ctrl+C), the \code{finally} block always sends 90$^\circ$ and
+releases the camera, the port and the windows.
+
+This is a \textbf{fixed-step controller with a dead zone}, not proportional
+control. An object 300~px away and an object 40~px away produce the same
+1$^\circ$ step. Its top speed is one step per update. The time is only checked when a new frame arrives, so the real rate depends on
+the camera. At 30~frames per second, 0.05~s has passed only every \emph{second}
+frame ($2/30 = 0.067$~s). So the servo turns at about 15$^\circ$/s, not the
+20$^\circ$/s that the constant suggests.
+
+\subsection{What the real test showed (Session 5)}
+
+In the Session~5 check I recorded the program's console
+output while it ran with the Uno and the servo. A typical line was:
+\begin{lstlisting}[style=plain]
+object=(281, 273) error_x=-39 direction=LEFT servo_angle=17 green_area=5309.0
+\end{lstlisting}
+While the object stayed on the left, the printed angle went down one degree at
+a time to 0$^\circ$ and then stayed at 0$^\circ$, even though the error kept
+the same sign. When the object moved to the right, the angle went up
+0, 1, 2, \dots, and it stayed constant when the object was CENTERED. The motor
+made sounds, but I did not check whether the shaft really turned, and the
+webcam was \emph{not} attached to the servo.
+
+In my Session~4 notes I had written that tracking worked; the Session~5 check
+showed that this was not proven. So the conclusion is: the
+\emph{software} behaves as designed, but \emph{physical tracking was not
+demonstrated}. With a fixed camera, turning the servo cannot reduce the error,
+so the angle has nowhere to go but a limit. With a camera at 30 frames per
+second the angle changes by about 15$^\circ$ per second, so from 90$^\circ$
+it reaches 0$^\circ$ after about 6~s.
+
+\subsection{What should happen with the camera on the servo}
+
+In the planned set-up the camera turns with the servo, so every step also moves
+the object in the image. If the object is on the left and the servo turns left,
+the object moves toward the centre and $|e_x|$ gets smaller. After a few steps
+it enters the dead zone and the servo stops. This is the negative feedback loop
+of Chapter~\ref{chap:background}. A webcam sees roughly 60$^\circ$ across its
+640~px, so one degree moves the object by about 10~px, and the $\pm 30$~px dead
+zone means the object is centred to within about $\pm 3^\circ$.
+
+The direction must be right. If the servo is mounted the other way round, each
+step moves the object \emph{away} from the centre, the error grows, and the
+object soon leaves the image. This is what the \code{SERVO\_DIRECTION} setting
+is for: it can be changed from $+1$ to $-1$ without touching the rest of the
+code. The missing piece for real tracking is therefore mechanical: mounting the
+camera on the servo horn (or on the arm's base) and checking the direction once.
+
+\section{Notes on the code}
+
+\begin{itemize}[noitemsep]
+  \item \code{error\_y} is computed but not used; a second (tilt) servo could use it later.
+  \item Sending only when the angle changes keeps the serial link quiet when the
+        object is centred or when the angle is already at a limit.
+  \item The program only knows the angle it sent. If the servo is blocked, the
+        printed angle and the real shaft angle are different.
+  \item The program talks to the Uno sketch (\code{"89\textbackslash n"} at 9600
+        baud). My Session~5 notes also mention sending \code{B 95} and
+        \code{B 90} to the ESP32 arm from Python at 115200 baud, but the script used
+        for that test was not saved in the project folder.
+\end{itemize}

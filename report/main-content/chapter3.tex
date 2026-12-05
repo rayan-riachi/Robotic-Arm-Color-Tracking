@@ -1,0 +1,106 @@
+\pagestyle{plain}
+\chapter{Background}
+\label{chap:background}
+
+This chapter explains the ideas that the programs use.
+
+\section{How a hobby servo is controlled}
+
+A hobby servo (like the SG90 or the arm's servos) contains a small motor, a
+gearbox, a position sensor and its own control circuit. It does \emph{not}
+receive an angle as a number. It receives a train of pulses, one pulse every
+20~ms (50~Hz), and the \emph{width} of each pulse tells it which angle to
+hold. This is called pulse-width modulation (PWM). In this project the ESP32
+sketches use \code{attach(pin, 500, 2400)}, so the \code{ESP32Servo} library
+maps the angle linearly to the pulse width:
+\[
+  \text{pulse width} = 500\,\mu\text{s} + \frac{\text{angle}}{180^\circ}\,(2400 - 500)\,\mu\text{s},
+\]
+which gives 500~$\mu$s at 0$^\circ$, 1450~$\mu$s at 90$^\circ$ and 2400~$\mu$s
+at 180$^\circ$ (Figure~\ref{fig:pwm}). The Uno's \code{Servo} library does the
+same with its default range of 544 to 2400~$\mu$s.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/pwm.png}
+\caption{Servo control signal: one pulse every 20~ms; the pulse width sets the angle.}
+\label{fig:pwm}
+\end{figure}
+
+Two consequences matter for this project:
+\begin{itemize}[noitemsep]
+  \item \textbf{No position feedback to the program.} The servo knows its own
+        angle, but the board cannot read it back. The program only knows the
+        angle it \emph{last sent}. At power-up it does not know where the arm is.
+  \item \textbf{Full speed by default.} When a new angle is sent, the servo moves
+        there as fast as it can. On a light arm this causes shaking and jumps,
+        which is why the arm programs move in one-degree steps.
+\end{itemize}
+
+\section{Serial communication}
+
+The laptop and the board talk over the USB cable using a \emph{serial} link:
+bytes are sent one after another at an agreed speed, the \emph{baud rate}
+(9600 bits per second for the Uno, 115200 for the ESP32). Both sides must use
+the same baud rate, otherwise the received bytes are garbage. Commands are
+sent as plain text and end with a newline character, written \code{\textbackslash n}.
+The board reads characters until it sees the newline, so the newline marks the
+end of one command. For example, the angle 120 is sent as the four bytes
+\code{'1' '2' '0' '\textbackslash n'}. On Windows each serial device gets a COM
+port name (COM3, COM4, \dots). Only one program can use a COM port at a time,
+so the Arduino Serial Monitor must be closed before Python opens the port.
+
+\section{Finding a coloured object in an image}
+
+\paragraph{Images as arrays.} OpenCV gives each camera frame as a NumPy array
+of shape (height, width, 3), for example $480 \times 640 \times 3$, with values
+0--255. The three channels are in the order blue, green, red (BGR).
+
+\paragraph{HSV colour space.} In BGR, ``green'' depends on brightness: a green
+ball in the shade has very different numbers from the same ball in the sun. The
+HSV colour space separates the \emph{hue} (which colour), the \emph{saturation}
+(how strong the colour is) and the \emph{value} (how bright). One hue range then
+describes ``green'' in many lighting conditions. In OpenCV the hue goes from 0
+to 179 (degrees divided by 2), so the range 40--80 used in the code is about
+80$^\circ$--160$^\circ$ on the usual colour wheel, which is green.
+
+\paragraph{Mask.} \code{cv2.inRange} keeps the pixels whose H, S and V are all
+inside the given ranges. The result is a black-and-white \emph{mask}: 255 where
+the colour matches, 0 elsewhere.
+
+\paragraph{Erosion and dilation.} These are basic \emph{morphological}
+operations~\cite{gonzalez2018}. With a $3 \times 3$ square, \emph{erosion}
+keeps a white pixel only if all its neighbours are white too, so it removes
+specks one or two pixels wide and shrinks objects by one pixel at the edge.
+\emph{Dilation} does the opposite: it turns a pixel white if any neighbour is
+white, so it grows objects and fills small holes. Eroding then dilating removes
+small noise but keeps the big object.
+
+\paragraph{Image moments and the centroid.} For a mask $M(x,y)$, the moments
+are
+\[
+  m_{00} = \sum_{x,y} M(x,y), \qquad m_{10} = \sum_{x,y} x\,M(x,y), \qquad m_{01} = \sum_{x,y} y\,M(x,y).
+\]
+Since $M$ is 0 or 255, $m_{00}/255$ is the number of white pixels (the
+\emph{area}), and the \emph{centroid} (centre of mass) of the white pixels is
+\[
+  \bar x = \frac{m_{10}}{m_{00}}, \qquad \bar y = \frac{m_{01}}{m_{00}}.
+\]
+Note that this is the centre of \emph{all} white pixels in the image, not of
+one particular blob.
+
+\section{Feedback, dead zone and saturation}
+
+A \emph{feedback} controller measures an error and acts to make it smaller. Here
+the error is $e_x = \bar x - x_\text{centre}$, the horizontal distance in pixels
+between the object and the middle of the image. Three ideas from control are used:
+\begin{itemize}[noitemsep]
+  \item \textbf{Dead zone:} if $|e_x|$ is small (here $\le 30$~px) the controller
+        does nothing. Without it, the servo would keep twitching left and right
+        around the centre because of noise and the 1$^\circ$ step size.
+  \item \textbf{Saturation:} the command is limited to 0--180$^\circ$. If the error
+        never goes away, the command ends up stuck at a limit.
+  \item \textbf{Negative feedback needs a loop:} acting on the error only helps if
+        the action \emph{changes the measurement}. If the camera does not move with
+        the servo, turning the servo cannot change $e_x$, so there is no loop.
+\end{itemize}

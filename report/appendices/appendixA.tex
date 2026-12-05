@@ -1,0 +1,66 @@
+\pagestyle{plain}
+\chapter{Project Structure and How to Run}
+\label{app:structure}
+
+\section{Folder layout}
+
+\begin{lstlisting}[style=plain, basicstyle=\ttfamily\scriptsize]
+Robotic-Arm-Color-Tracking/
+|-- README.md, .gitignore
+|-- firmware/                       Arduino IDE sketches (one folder per sketch)
+|   |-- ServoControl/               Uno, 1 servo on pin 9, "90\n", 9600 baud
+|   |-- ArmControl/                 ESP32 arm, "B 90" / "S 120" ..., 115200 baud
+|   `-- tests/
+|       |-- BaseServoFirstTest/     arm test 1 (base, direct jumps)
+|       |-- BaseServoSlowTest/      arm test 2 (base, slow moves)
+|       |-- ShoulderServoSlowTest/  arm test 3 (shoulder)
+|       `-- ClawServoTest/          arm test 4 (claw)
+|-- python/
+|   |-- ServoControl.py             type an angle -> the Uno moves the servo
+|   |-- CameraTest.py               green-object detection + 1-servo tracking
+|   `-- requirements.txt
+`-- report/                         LaTeX source of this report
+    |-- main.tex, references.bib, preliminary-pages/, main-content/, appendices/
+    |-- figures/                    the figures of the report
+    `-- analysis/make_figures.py    makes pwm.png and vision_pipeline.png
+\end{lstlisting}
+
+\section{Which program talks to which board}
+
+\begin{table}[H]
+\centering
+\caption{Programs, boards and command formats.}
+\label{tab:protocols}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{3.4cm}l@{}}
+\toprule
+Laptop side & Board and sketch & Command & Baud \\
+\midrule
+\code{ServoControl.py} or Serial Monitor & Uno, \code{ServoControl.ino} & \code{120} + newline & 9600 \\
+\code{CameraTest.py} & Uno, \code{ServoControl.ino} & \code{120} + newline & 9600 \\
+Arduino Serial Monitor & ESP32, \code{ArmControl.ino} & \code{B 100}, \code{S 95}, \dots & 115200 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{How to run}
+
+\paragraph{Sketches.} Open the \code{.ino} file in the Arduino IDE. For the
+Uno choose the board ``Arduino Uno''. For the arm choose ``ESP32 Wrover
+Module'' (or ``ESP32 Dev Module''), with the Espressif ESP32 board package and
+the \code{ESP32Servo} library installed. Upload, then open the Serial Monitor
+at the baud rate of Table~\ref{tab:protocols} with the line ending set to
+``Newline''. The test sketches move the arm as soon as they start, so upload
+\code{ArmControl.ino} again after testing.
+
+\paragraph{Python.} From the \code{python} folder, with the Serial Monitor
+closed and the right COM port written in the script:
+\begin{lstlisting}[style=plain]
+pip install -r requirements.txt
+python ServoControl.py
+python CameraTest.py        (press q in a video window to stop)
+\end{lstlisting}
+
+\paragraph{Figures.} \code{python report/analysis/make\_figures.py} makes the two
+figures of the report. It needs \code{opencv-python}, \code{numpy} and
+\code{matplotlib}, but no camera and no board.

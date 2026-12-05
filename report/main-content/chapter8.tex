@@ -1,0 +1,22 @@
+\pagestyle{plain}
+\chapter{Conclusion}
+\label{chap:conclusion}
+
+In this project I went from one servo moved by the laptop to a four-joint arm
+controlled by typed commands, in four stages. The idea was to build first and to
+learn each concept when the robot needed it.
+
+Stage~1 showed that a laptop program can move a servo over a serial link.
+Stage~2 gave the robot a simple sense of sight: it finds a green object, its
+centre and its pixel error. Stage~3 connected the two. The software stepped the
+angle exactly as designed, but the camera was fixed, so the servo could not
+reduce the error and the angle ran to 0$^\circ$. To close the loop, the camera
+has to be mounted on the moving part. Stage~4 produced a real arm, assembled,
+tested joint by joint and controlled by typed commands, which was able to catch
+an object.
+
+Most of what I learned was practical: move slowly and in small ranges, never put
+motion in \code{setup()}, remember that servos do not report their position, and
+write down clearly what was really tested. The next steps are safe limits, named
+poses, a manual pick-and-place sequence, and then a real vision loop on the
+arm's base, before moving to kinematics and vision-guided picking.

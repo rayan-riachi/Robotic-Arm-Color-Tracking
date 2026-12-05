@@ -1,0 +1,93 @@
+\pagestyle{plain}
+\chapter{Hardware and Software Set-up}
+\label{chap:setup}
+
+\section{Hardware}
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware used in Stages 1--4.}
+\label{tab:hardware}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.8cm}X@{}}
+\toprule
+Part & Use in the project \\
+\midrule
+Arduino Uno R3 (CH340 USB chip) & Stages 1 and 3: drives one servo from laptop commands \\
+SG90 micro servo & Stages 1 and 3: the single servo \\
+USB webcam & Stages 2 and 3: the robot's ``eyes'' (OpenCV camera index 1) \\
+4-DOF robot arm kit (ACEBOTT style) & Stage 4: base, shoulder, elbow and claw, each moved by a hobby servo \\
+QA007 / ``ESP32 Max'' style board & Stage 4: ESP32 controller of the arm, with servo headers labelled S / 5V / GND \\
+18650 battery holder with barrel jack, two 3.7~V cells & Stage 4: power for the arm servos \\
+Breadboard, jumper wires, starter kit & early experiments \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Wiring of the arm}
+
+Each servo of the arm plugs into one three-pin header of the ESP32 board. I
+checked the wire colours before powering anything: yellow or orange is the
+signal, red is +5~V and brown is ground. Table~\ref{tab:pins} gives the pin of
+each joint and the letter used for it in the manual controller.
+
+\begin{table}[htbp]
+\centering
+\caption{Servo pin map of the arm.}
+\label{tab:pins}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Joint & What it does & GPIO & Command letter \\
+\midrule
+Base (chassis) & turns the whole arm left and right & 5 & B \\
+Shoulder & raises and lowers the first link & 16 & S \\
+Elbow & bends the second link & 17 & E \\
+Claw (gripper) & opens and closes the claw & 18 & G \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Power.} The arm could already move a little with only the USB
+cable connected, which means some servo power came from the board's USB
+supply. This is fine for one small test move, but four servos under load can
+draw far more current than a USB port gives, which can make the board reset or
+the servos stall. For real arm motion I used the 18650 battery pack on the barrel
+jack. A quick estimate shows why: a small hobby servo can draw several
+hundred milliamperes when it starts moving or holds a load, so four of them can
+easily need more than 1~A, while a laptop USB port is designed for 0.5~A.
+
+\section{Software}
+
+\begin{table}[htbp]
+\centering
+\caption{Software and libraries.}
+\label{tab:software}
+\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Tool & Version & Use \\
+\midrule
+Arduino IDE & -- & writing and uploading the sketches, Serial Monitor \\
+Arduino \code{Servo} library & built in & servo control on the Uno~\cite{arduinoservo} \\
+ESP32 board package (Espressif) & -- & compiler and upload tools for the ESP32~\cite{arduinoesp32} \\
+\code{ESP32Servo} library & -- & servo control on the ESP32~\cite{esp32servo} \\
+Python & 3.14.3 & laptop programs (virtual environment \code{.venv}) \\
+OpenCV (\code{opencv-python}) & 4.13.0.92 & camera, colour conversion, masks, drawing~\cite{opencv} \\
+NumPy & 2.5.0 & image arrays (used by OpenCV) \\
+pySerial & 3.5 & serial link from Python to the board~\cite{pyserial} \\
+PyCharm & -- & Python editor (project named ``Robotics'') \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two details of the ESP32 set-up cost me time and are worth writing down:
+\begin{itemize}[noitemsep]
+  \item The ESP32 needs \emph{two} separate installs: the board package (it
+        teaches the Arduino IDE how to compile for and upload to an ESP32) and
+        the \code{ESP32Servo} library (the servo functions). The normal
+        \code{Servo.h} library does not work on the ESP32.
+  \item The board was selected as ``ESP32 Wrover Module'' (as in the kit's
+        tutorial; ``ESP32 Dev Module'' also works for similar boards). The
+        first compile after installing the package takes several minutes,
+        because the whole ESP32 core is built once.
+\end{itemize}

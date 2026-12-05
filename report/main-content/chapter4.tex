@@ -1,0 +1,57 @@
+\pagestyle{plain}
+\chapter{Stage 1: Moving One Servo from the Laptop}
+\label{chap:stage1}
+
+\section{The Arduino side: \code{ServoControl.ino}}
+
+The Uno sketch is short. In \code{setup()} it opens the serial port at 9600
+baud, attaches the servo on pin~9 and moves it to 90$^\circ$, a known middle
+position. In \code{loop()} it waits for a line of text and removes spaces and the
+carriage return that some programs add (\code{trim()}). Then it converts the
+text to an integer with \code{toInt()} and moves the servo if the number is
+between 0 and 180:
+\begin{lstlisting}[style=cpp]
+String command = Serial.readStringUntil('\n');   // "120\n" -> "120"
+command.trim();
+int angle = command.toInt();                       // "120"  -> 120
+if (angle >= 0 && angle <= 180) {
+  myServo.write(angle);
+}
+\end{lstlisting}
+
+\paragraph{Design choices.} 9600 baud is the Arduino default and is more than
+enough for a few bytes per command. Starting at 90$^\circ$ gives a predictable
+first pose. The range check stops impossible angles.
+
+\paragraph{A weakness.} \code{toInt()} returns 0 for text that is not a
+number. A line such as \code{hello} therefore becomes 0, passes the range check
+and sends the servo to 0$^\circ$. This never happened in practice because the
+Python programs only send real numbers, but it is a weakness to remember.
+
+\section{The laptop side: \code{ServoControl.py}}
+
+The Python program opens the port with \code{serial.Serial("COM3", 9600)} and
+then waits 2~seconds. The wait is needed because opening the port \emph{resets}
+the Uno (its USB chip pulses the reset line), and the board needs a moment to
+restart its program. After that, the program asks for an angle in a loop:
+
+\begin{lstlisting}[style=plain]
+Enter angle 0-180, or q to quit: 120      -> sends "120\n", servo turns to 120
+Enter angle 0-180, or q to quit: abc
+Invalid input. Type a number from 0 to 180, or q.
+Enter angle 0-180, or q to quit: 200
+Angle must be between 0 and 180.
+Enter angle 0-180, or q to quit: q
+\end{lstlisting}
+
+The input is checked in Python \emph{before} anything is sent: \code{int()}
+rejects text and the range check rejects 200. So only clean commands reach the
+board, which also protects against the \code{toInt()} weakness above.
+\code{command.encode()} turns the Python string into bytes, because a serial
+port sends bytes, not text.
+
+\section{Result}
+
+The servo moved reliably to every commanded angle, which completed Stage~1. The
+same sketch and the same command format were then reused for Stage~3, so that
+the vision program could send angles in exactly the same way.

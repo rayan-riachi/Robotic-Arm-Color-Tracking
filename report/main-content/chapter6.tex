@@ -1,0 +1,132 @@
+\pagestyle{plain}
+\chapter{Stage 4: Building and Controlling the Arm}
+\label{chap:arm}
+
+Stage~4 means moving the whole arm \emph{with code only}; no vision yet. The
+arm was already assembled mechanically before the session of 26~June~2026. The
+work was the electrical set-up, the ESP32 software, testing each joint, and
+writing a manual controller for the whole arm.
+
+\section{Testing one joint at a time}
+
+My rule for this session was: one joint at a time, small angle ranges first.
+A cheap arm can bind or hit its own frame, and the program cannot know where
+the arm really is, so a big unknown jump is the main risk. I used four small test
+sketches, which are in \code{firmware/tests/}.
+
+\begin{table}[htbp]
+\centering
+\caption{Single-joint tests.}
+\label{tab:jointtests}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{4.0cm}X@{}}
+\toprule
+Sketch & Motion & Result \\
+\midrule
+\code{BaseServoFirstTest} & base 90 $\rightarrow$ 100 $\rightarrow$ 80 $\rightarrow$ 90, direct jumps, 1.5~s apart & worked; proved the board, header, library and wiring \\
+\code{BaseServoSlowTest} & same moves with \code{slowMove} (30~ms per degree), then 90 $\rightarrow$ 0 & worked, much smoother \\
+\code{ShoulderServoSlowTest} & 0 $\rightarrow$ 90 $\rightarrow$ 120 $\rightarrow$ 150, 20~ms per degree & worked; tested carefully because the shoulder carries the arm's weight \\
+\code{ClawServoTest} & 60 $\rightarrow$ 80 $\rightarrow$ 40 $\rightarrow$ 60, 50~ms per degree & worked after some testing; a small range so the claw does not jam \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+I tested the elbow in the same way with small ranges and it moved correctly;
+no separate sketch for it was saved.
+
+\section{The \code{slowMove} helper}
+
+A servo goes to a new angle as fast as it can. On this light arm that shakes
+the whole structure. The fix is to send every angle in between, one degree at a
+time, with a short wait:
+\begin{lstlisting}[style=cpp]
+void slowMove(Servo &servo, int &currentAngle, int targetAngle) {
+  targetAngle = constrain(targetAngle, 0, 180);
+  if (currentAngle < targetAngle) {
+    for (int angle = currentAngle; angle <= targetAngle; angle++) {
+      servo.write(angle);  delay(STEP_DELAY);      // 30 ms per degree
+    }
+  } else {
+    for (int angle = currentAngle; angle >= targetAngle; angle--) {
+      servo.write(angle);  delay(STEP_DELAY);
+    }
+  }
+  currentAngle = targetAngle;
+}
+\end{lstlisting}
+With 30~ms per degree the arm turns at about 33$^\circ$/s, so a 90$^\circ$ move
+takes about 2.7~s: smooth, and slow enough to react if something goes wrong.
+
+The two \code{\&} signs matter. \code{Servo \&servo} lets one function move
+any of the four servos (the real object, not a copy). \code{int \&currentAngle}
+lets the function \emph{update} the caller's variable, for example
+\code{shoulderAngle}. Without it, only a temporary copy would change and the
+program would forget where it sent the joint, so the next move would start from
+the wrong angle.
+
+\section{The manual controller: \code{ArmControl.ino}}
+
+After every joint worked alone, I wrote one sketch for the whole arm. It
+does \emph{nothing} at start-up except attach the four servos and print the list
+of commands. Then it waits for a line from the Serial Monitor, at 115200 baud:
+\begin{enumerate}[noitemsep]
+  \item read the line up to \code{\textbackslash n} and \code{trim()} it;
+  \item reject it if it is shorter than three characters, has no space, or the angle is outside 0--180;
+  \item take the first letter as the joint (small letters also work, so \code{s 95} is the same as \code{S 95});
+  \item convert the text after the space to the target angle with \code{toInt()};
+  \item call \code{slowMove} on the matching servo and print, for example,
+        \code{Shoulder moved to 95}.
+\end{enumerate}
+A typical test was a series of small moves around the start pose:
+\begin{lstlisting}[style=plain]
+S 95   -> Shoulder moved to 95
+S 90   -> Shoulder moved to 90
+E 95   -> Elbow moved to 95
+E 90   -> Elbow moved to 90
+G 70   -> Gripper moved to 70
+G 60   -> Gripper moved to 60
+\end{lstlisting}
+
+\paragraph{Why commands only.} Earlier tests had their motion inside
+\code{setup()}. The ESP32 runs the stored program every time it powers up or
+resets, which also happens during an upload, so those sketches made the arm
+move by surprise when power was reconnected. The final controller only moves
+when a command is typed.
+
+\paragraph{Remembered angles, not measured ones.} \code{chassisAngle},
+\code{shoulderAngle}, \code{elbowAngle} and \code{clawAngle} only store what the
+program last sent. At power-up the program assumes 90, 90, 90 and 60. If the
+arm is somewhere else, the first move starts with a jump.
+
+\section{Problems and fixes}
+
+\begin{table}[htbp]
+\centering
+\caption{Problems met in Sessions 4 and 5.}
+\label{tab:problems}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Problem & Cause & Fix or decision \\
+\midrule
+COM port busy or ``access denied'' on upload & the Serial Monitor or another program had the port open, or Windows lost the port after a reset & close the Serial Monitor, unplug and replug, select the port again \\
+Python: COM3 not found (Session 5) & the port number changes after reconnecting & check the current port in Windows; use 115200 baud for the ESP32 \\
+Arm moved when power was connected & the ESP32 runs the last sketch at every start & no motion in \code{setup()}; manual commands only \\
+Old sketch seemed to run before the new one & the board briefly runs the stored program during upload & upload a safe, idle sketch; keep the arm clear \\
+Serial Monitor printed nothing & messages were sent before it opened, or wrong baud/port & set 115200 baud, correct port, press RESET/EN \\
+First move can be a jump & servos give no position feedback & accepted for now; later a known start-up pose \\
+Wish to turn the base 360$^\circ$ & these are positional servos (0--180$^\circ$), not continuous ones & use safe limits instead \\
+Arm sometimes glitches or gets stuck & probably binding, cheap servos, load on shoulder/elbow, current limit, or bad angles & later: measured safe ranges and tested poses \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Result}
+
+The arm was powered and controlled by the ESP32. All four joints moved through
+their pins, \code{slowMove} made the motion much smoother, and the manual
+controller worked well enough to move the arm by hand-typed commands and
+\textbf{catch an object} with the claw. In Session~5 the controller was
+compiled and uploaded again, and the base was also moved from a Python script
+(\code{B 95}, \code{B 90}). The arm still sometimes glitches or gets stuck, so the
+hardware is not perfect, but it is good enough to continue.

@@ -1,0 +1,38 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ABSTRACT
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter*{{Abstract}\\ of the Project Report of}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+\pagestyle{plain}
+
+\begin{tabbing}
+\underline{\normalsize{Rayan Riachi}}\quad\quad
+for\quad\quad\=\underline{Personal Project}\\
+\>\underline{Major}: Electrical and Computer Engineering
+\end{tabbing}
+\vspace{0.5cm} Title: \underline{AI-Assisted Robotic Arm: Servo Control, Colour Tracking}\\
+\hspace*{2.6em}\underline{and a Four-Joint ESP32 Arm}\\
+
+\vspace{0.5cm}
+
+\noindent This report describes the first four stages of a personal project
+whose long-term goal is a robotic arm that can see an object with a camera and
+pick it up. In Stage~1 an SG90 servo on an Arduino Uno was moved to angles
+typed on a laptop and sent over a USB serial link. In Stage~2 a Python and OpenCV program found a green object in the webcam
+image. It converts the image to HSV, keeps the green hues, cleans the mask with
+erosion and dilation, and finds the centre of the white pixels with image
+moments. In Stage~3 the
+horizontal pixel error of that centre was turned into one-degree steps for the
+servo, with a $\pm 30$~pixel dead zone and at most one step every 0.05~s. In Stage~4 a four-joint kit arm (base, shoulder, elbow and claw) on an ESP32
+board was assembled and each joint was tested on its own. Then a manual
+controller was written that moves one joint slowly (one degree every 30~ms)
+when a command such as \texttt{S 95} is typed.
+
+The servo and the arm worked: the arm could be driven by typed commands to grab
+an object, although it sometimes glitched or got stuck. The vision program
+found the object and stepped the angle as designed, but the camera was not
+mounted on the servo, so turning the servo could not change what the camera
+saw and the angle simply ran to 0$^\circ$. Real tracking therefore still has to
+be shown. The report ends with the next steps: safe joint limits, named poses,
+mounting the camera on the moving axis, and kinematics.
